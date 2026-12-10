@@ -35,6 +35,20 @@ export function findFreeTopLeft(blocks, width, height, prefer, bounds, gap = 28)
 
   if (!taken(startX, startY)) return { x: startX, y: startY };
 
+  // Следующий блок — вправо на ширину с зазором, затем на следующую строку.
+  // Иначе второй блок встаёт прямо под первым и выглядит как стопка в углу.
+  const strideX = Math.max(16, snap(width + gap));
+  const strideY = Math.max(16, snap(height + gap));
+  for (let row = 0; row < 16; row++) {
+    for (let col = 0; col < 16; col++) {
+      if (row === 0 && col === 0) continue;
+      const x = snap(startX + col * strideX);
+      const y = snap(startY + row * strideY);
+      if (x < min || y < min) continue;
+      if (x <= maxX && y <= maxY && !taken(x, y)) return { x, y };
+    }
+  }
+
   const step = 16;
   for (let radius = step; radius <= 2400; radius += step) {
     for (let dx = -radius; dx <= radius; dx += step) {

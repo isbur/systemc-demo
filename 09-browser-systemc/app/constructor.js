@@ -13,6 +13,18 @@ const OFF_COLOR = '#5c6b7a';
 const PORT_IN_IDLE = '#2c3150';
 const PORT_OUT_IDLE = '#4a5168';
 
+/** Порт JointJS: атрибуты port/port-group висят на обёртке, а не на площадке жеста. */
+function portOf(node) {
+  let current = node;
+  while (current && current.getAttribute) {
+    const group = current.getAttribute('port-group');
+    const port = current.getAttribute('port');
+    if (group && port != null && port !== '') return { group, port };
+    current = current.parentNode;
+  }
+  return null;
+}
+
 const ROUTER = {
   name: 'manhattan',
   args: {
@@ -69,14 +81,42 @@ const Block = dia.Element.define('sc.Block', {
           name: 'line',
           args: { start: { x: 0, y: 36 }, end: { x: 0, y: 'calc(h-10)' } },
         },
+        // Кружок нарисован по краю блока, и половина его перекрыта телом.
+        // Прозрачная площадка ловит жест «от выхода справа к входу слева».
+        markup: [
+          {
+            tagName: 'rect',
+            selector: 'hit',
+            attributes: {
+              x: -18,
+              y: -8,
+              width: 30,
+              height: 16,
+              fill: 'transparent',
+              stroke: 'none',
+              magnet: 'passive',
+              cursor: 'crosshair',
+              'pointer-events': 'all',
+            },
+          },
+          {
+            tagName: 'circle',
+            selector: 'circle',
+            attributes: {
+              r: 7,
+              'pointer-events': 'none',
+              magnet: 'false',
+            },
+          },
+        ],
         attrs: {
           circle: {
-            magnet: 'passive',
             r: 7,
+            magnet: 'false',
+            pointerEvents: 'none',
             fill: PORT_IN_IDLE,
             stroke: '#d5d8e6',
             strokeWidth: 1.5,
-            cursor: 'crosshair',
           },
           text: {
             fill: '#f2f2f8',
@@ -91,14 +131,40 @@ const Block = dia.Element.define('sc.Block', {
           name: 'line',
           args: { start: { x: 'calc(w)', y: 36 }, end: { x: 'calc(w)', y: 'calc(h-10)' } },
         },
+        markup: [
+          {
+            tagName: 'rect',
+            selector: 'hit',
+            attributes: {
+              x: -12,
+              y: -8,
+              width: 30,
+              height: 16,
+              fill: 'transparent',
+              stroke: 'none',
+              magnet: 'true',
+              cursor: 'crosshair',
+              'pointer-events': 'all',
+            },
+          },
+          {
+            tagName: 'circle',
+            selector: 'circle',
+            attributes: {
+              r: 7,
+              'pointer-events': 'none',
+              magnet: 'false',
+            },
+          },
+        ],
         attrs: {
           circle: {
-            magnet: true,
             r: 7,
+            magnet: 'false',
+            pointerEvents: 'none',
             fill: PORT_OUT_IDLE,
             stroke: '#d5d8e6',
             strokeWidth: 1.5,
-            cursor: 'crosshair',
           },
           text: {
             fill: '#f2f2f8',
@@ -176,7 +242,7 @@ class VisualConstructor {
       gridSize: 10,
       drawGrid: { name: 'dot', args: { color: '#2a2a44', thickness: 1.4 } },
       cellViewNamespace: cellNamespace,
-      snapLinks: { radius: 48 },
+      snapLinks: { radius: 64 },
       snapLinksSelf: false,
       markAvailable: true,
       linkPinning: false,
@@ -203,7 +269,7 @@ class VisualConstructor {
         },
       },
       defaultLink: () => this._makeLink(),
-      validateMagnet: (_cellView, magnet) => magnet?.getAttribute('port-group') === 'out',
+      validateMagnet: (_cellView, magnet) => portOf(magnet)?.group === 'out',
       validateConnection: (cellViewS, magnetS, cellViewT, magnetT, _end, linkView) => (
         this._canConnect(cellViewS, magnetS, cellViewT, magnetT, linkView?.model)
       ),
@@ -333,6 +399,7 @@ class VisualConstructor {
       this.selectElement(uid);
     });
     this.paper.on('element:mouseenter', (view) => {
+      this._promotePorts(view.model);
       this._mountElementTools(view.model);
     });
     this.paper.on('link:pointerdown', (view) => {
@@ -448,6 +515,7 @@ class VisualConstructor {
     };
     this.elementViews.set(resolvedUid, view);
     this.graph.addCell(cell);
+    this._promotePorts(cell);
     this._mountElementTools(cell);
 
     if (!this._restoring) {
@@ -474,6 +542,44 @@ class VisualConstructor {
       });
     }
     return ports;
+  }
+
+  /**
+   * Поднять порт над телом блока и повесить магнит на всю группу,
+   * включая подпись пина. Иначе тянется блок, а не провод.
+   */
+  _promotePorts(cell) {
+    const cellView = this.paper.findViewByModel(cell);
+    if (!cellView?.el) return;
+    const ports = [...cellView.el.querySelectorAll('.joint-port')];
+    for (const port of ports) {
+      const marked = port.querySelector('[port-group]');
+      const info = portOf(marked || port);
+      if (!info) continue;
+      if (port.getAttribute('port') !== info.port) port.setAttribute('port', info.port);
+      if (port.getAttribute('port-group') !== info.group) port.setAttribute('port-group', info.group);
+      const magnet = info.group === 'out' ? 'true' : 'passive';
+      if (port.getAttribute('magnet') !== magnet) port.setAttribute('magnet', magnet);
+      for (const node of port.querySelectorAll('[magnet]')) {
+        if (node.getAttribute('magnet') === 'false') continue;
+        if (!node.getAttribute('port-group')) {
+          node.setAttribute('port', info.port);
+          node.setAttribute('port-group', info.group);
+        }
+      }
+    }
+    const parent = ports[0]?.parentNode;
+    if (!parent) return;
+    let seenPort = false;
+    let covered = false;
+    for (const child of parent.children) {
+      const isPort = child.classList?.contains('joint-port');
+      if (isPort) seenPort = true;
+      else if (seenPort) covered = true;
+    }
+    if (covered) {
+      for (const port of ports) parent.appendChild(port);
+    }
   }
 
   _mountElementTools(cell) {
@@ -548,12 +654,11 @@ class VisualConstructor {
   _canConnect(cellViewS, magnetS, cellViewT, magnetT, linkModel) {
     if (!magnetS || !magnetT || !cellViewS || !cellViewT) return false;
     if (magnetS === cellViewS.el || magnetT === cellViewT.el) return false;
-    const sourcePort = magnetS.getAttribute('port');
-    const targetPort = magnetT.getAttribute('port');
-    if (magnetS.getAttribute('port-group') !== 'out') return false;
-    if (magnetT.getAttribute('port-group') !== 'in') return false;
-    if (!sourcePort || !targetPort) return false;
-    return !this._inputTaken(cellViewT.model, targetPort, linkModel);
+    const source = portOf(magnetS);
+    const target = portOf(magnetT);
+    if (!source || !target) return false;
+    if (source.group !== 'out' || target.group !== 'in') return false;
+    return !this._inputTaken(cellViewT.model, target.port, linkModel);
   }
 
   _inputTaken(cell, portId, ignoreLink) {
@@ -770,6 +875,7 @@ class VisualConstructor {
     }
     for (const link of this.graph.getLinks()) this._paintLink(link);
     this._paintSelection();
+    for (const view of this.elementViews.values()) this._promotePorts(view.cell);
   }
 
   _paintLink(link) {

@@ -103,9 +103,13 @@ sim.on('step', ({ cycle, time }) => {
   cycleDisplay.textContent = `Такт: ${cycle} · ${ns} ns`;
   if (viz) viz.updateStates();
   refreshSignals();
+  // Сборка схемы пишет свой статус до первого такта. Пока цикл идёт без сбоя,
+  // подпись остаётся о запущенной симуляции, а не об ошибке и не о сборке.
+  if (sim.running) setStatus('▶ Симуляция запущена');
 });
 sim.on('error', (error) => {
   log(error.message || String(error), 'err');
+  if (sim.running) return;
   isRunning = false;
   btnRun.textContent = '▶ Запуск';
   setStatus('Ошибка симуляции');
