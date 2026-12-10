@@ -241,6 +241,11 @@ function cellUnit(cell) {
   };
 }
 
+/** Standard-cell translation units the canvas link consumes. */
+export function builtinCellUnits() {
+  return Object.values(CELL_UNITS).map((cell) => cellUnit(cell));
+}
+
 function userUnit(source, shape, symbol) {
   const make = symbol;
   const bind = symbol.replace(/^mk_/, 'bind_');

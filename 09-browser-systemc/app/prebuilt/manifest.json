@@ -1,0 +1,64 @@
+{
+  "units": {
+    "runtime": {
+      "file": "circuit_rt.o",
+      "key": "464aa871eabf13cf3388691f197673962ebf9faa988cc5a7883ebf85254aabe6"
+    },
+    "cell_Vcc": {
+      "file": "cell_Vcc.o",
+      "key": "db218a4f2383c6d0b7b3c5b905b58fd729b95f01456e056b74c39724c0201e4e"
+    },
+    "cell_Gnd": {
+      "file": "cell_Gnd.o",
+      "key": "3624e44b32c671fdb5196f44debaa115a13a7259600304d7d6651bbd40a76a35"
+    },
+    "cell_And": {
+      "file": "cell_And.o",
+      "key": "6a5edd06a5a0f193d0466eea1623de223bd5d75d8de43314faecf12309424a18"
+    },
+    "cell_Or": {
+      "file": "cell_Or.o",
+      "key": "b03e4c1dab0aa437f7e8fdeb0871fe2e2316fe5677e87b0285245ef36304a767"
+    },
+    "cell_Not": {
+      "file": "cell_Not.o",
+      "key": "a7e30f69edd0807a9d3d35f350f77bf331fec6dcd6ccc607529304d33d8712d2"
+    },
+    "cell_Nand": {
+      "file": "cell_Nand.o",
+      "key": "c50803ddace3b504365ea084d28993a225dbcdd90ffcaf3aa8ce8b6250148ab5"
+    },
+    "cell_Nor": {
+      "file": "cell_Nor.o",
+      "key": "a7c2dee4302497bfd8bcb79b422d9f91fbdfcc58ae68a017bd71abc15ee25e15"
+    },
+    "cell_Xor": {
+      "file": "cell_Xor.o",
+      "key": "b93df1eb4d1d36f3b64744527b2ffbde454f19461254aa76a488aa44b62d734f"
+    },
+    "cell_Dff": {
+      "file": "cell_Dff.o",
+      "key": "542cb03497e97c41585e6008336c1733ecd6bd93211d7e9263ffab4c42c93225"
+    },
+    "cell_Ring4": {
+      "file": "cell_Ring4.o",
+      "key": "0193c6e7673fdebc60e8bd83eb85f158adfdb2ee9d99fb7ada927d44c4d3c5a1"
+    },
+    "cell_Counter4": {
+      "file": "cell_Counter4.o",
+      "key": "bf033a87119845bd3f4724347a3008fb85785f4027be1b60cf51c855c74d5289"
+    },
+    "cell_Mux2": {
+      "file": "cell_Mux2.o",
+      "key": "7b7fdc1eb999ab94741fb0696ddef7dd2b4281ec081a6206751d66f32ce56051"
+    },
+    "cell_Mux4": {
+      "file": "cell_Mux4.o",
+      "key": "217635aa00b7914e5b9861a68452376cbf9448cca5ea3e0bf8f4db6c24fd787c"
+    },
+    "cell_HalfAdder": {
+      "file": "cell_HalfAdder.o",
+      "key": "a74f804167c394ed8d7e2d8b78e14f2880224fa02d076f094407961e61e6f87c"
+    }
+  }
+}

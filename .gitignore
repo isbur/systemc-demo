@@ -15,6 +15,7 @@ tools-llvm8/
 *.o
 *.wasm
 !09-browser-systemc/app/cells/cells.wasm
+!09-browser-systemc/app/prebuilt/*.o
 !09-browser-systemc/pthread-host/systemc-core-pthread.o
 !09-browser-systemc/pthread-host/sc_ids-pthread.o
 !09-browser-systemc/pthread-host/wasi/**/*.o

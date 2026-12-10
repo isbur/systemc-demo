@@ -2,7 +2,7 @@
  * Headless simulation of one canvas-wide SystemC kernel, plus incremental build.
  * Prints cold and incremental times.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -15,6 +15,7 @@ import { generateCircuit } from './app/netlist.js';
 const root = dirname(fileURLToPath(import.meta.url));
 const repo = dirname(root);
 const cacheDir = join(root, '.cache', 'circuit-objects');
+rmSync(cacheDir, { recursive: true, force: true });
 mkdirSync(cacheDir, { recursive: true });
 
 function fileCache(dir) {
@@ -146,6 +147,9 @@ const combo = await build({
   ],
 });
 {
+  const compiled = combo.stats.units.filter((unit) => unit.result === 'miss').map((unit) => unit.id);
+  assert.deepEqual(compiled, ['top']);
+  assert.equal(combo.stats.link.result, 'miss');
   const session = await boot(combo);
   assert.equal(session.initStatus, 0, session.log.join(''));
   assert.equal(session.sample.timePs, 0);
