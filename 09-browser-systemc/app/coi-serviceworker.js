@@ -115,9 +115,14 @@ if (typeof window === 'undefined') {
       (registration) => {
         !coi.quiet && console.log('COOP/COEP Service Worker registered', registration.scope);
         // updatefound часто срабатывает раньше, чем вешается слушатель.
-        // Ждём ready и перезагружаем один раз, когда воркер уже может перехватить документ.
+        // clients.claim() ставит controller на уже открытый документ, но COOP/COEP
+        // начинают изолировать только со следующей навигации. Пока crossOriginIsolated
+        // ложь — один reload. Повторный заход с coiReloadedBySelf сюда не доходит.
+        let reloading = false;
         const reloadWhenReady = () => n.serviceWorker.ready.then(() => {
-          if (n.serviceWorker.controller) return;
+          if (reloading) return;
+          if (n.serviceWorker.controller && window.crossOriginIsolated) return;
+          reloading = true;
           !coi.quiet && console.log('Reloading page to make use of COOP/COEP Service Worker.');
           window.sessionStorage.setItem('coiReloadedBySelf', 'notcontrolling');
           coi.doReload();
