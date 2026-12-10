@@ -10,6 +10,7 @@ import { scheduleSave, loadState, loadSource } from './persistence.js';
 import { cellSourceUrl } from './cells-runtime.js';
 import { initShell, dockviewVersion } from './layout.js';
 import { createCircuitHost } from './circuit-build.js';
+import { mountDownloadProgress } from './download-progress.js';
 
 // ─── DOM refs ──────────────────────────────────────────────────────
 const logPanel     = document.getElementById('log-panel');
@@ -46,51 +47,11 @@ function setStatus(text) {
   statusText.textContent = text;
 }
 
-// ─── Прогресс-бар ──────────────────────────────────────────────────
-let progressBar = null;
-let progressLabel = null;
+// ─── Прогресс загрузки LLVM (Shoelace sl-progress-bar) ─────────────
+const downloadProgress = mountDownloadProgress(document.getElementById('download-progress'));
 
-function initProgressBar() {
-  if (progressBar) return;
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'display:flex;align-items:center;gap:8px;padding:2px 0;';
-  
-  progressLabel = document.createElement('span');
-  progressLabel.style.cssText = 'font-size:0.7rem;color:#888;flex-shrink:0;min-width:100px;';
-  progressLabel.textContent = '⏳ Загрузка...';
-  
-  const barOuter = document.createElement('div');
-  barOuter.style.cssText = 'flex:1;height:8px;background:#222;border-radius:4px;overflow:hidden;';
-  
-  progressBar = document.createElement('div');
-  progressBar.style.cssText = 'height:100%;width:0%;background:linear-gradient(90deg,#4fc3f7,#1565c0);border-radius:4px;transition:width 0.3s;';
-  
-  barOuter.appendChild(progressBar);
-  wrap.appendChild(progressLabel);
-  wrap.appendChild(barOuter);
-  logPanel.appendChild(wrap);
-}
-
-function setProgress(value, max, label) {
-  initProgressBar();
-  const pct = Math.min(100, Math.round((value / max) * 100));
-  progressBar.style.width = pct + '%';
-  progressLabel.textContent = label || `⏳ ${pct}%`;
-  if (pct >= 100) {
-    setTimeout(() => {
-      if (progressBar) {
-        progressBar.style.width = '0%';
-        progressLabel.textContent = '';
-      }
-    }, 1500);
-  }
-}
-
-function hideProgress() {
-  if (progressBar) {
-    progressBar.style.width = '0%';
-    progressLabel.textContent = '';
-  }
+function setProgress(value, max, label, extra) {
+  return downloadProgress.setProgress(value, max, label, extra);
 }
 
 // ─── Симуляция ─────────────────────────────────────────────────────
@@ -471,7 +432,7 @@ async function boot() {
     log('Monaco не загрузился: ' + error.message, 'err');
   }
   await tryRestore();
-  window.__sysc = { sim, viz, GATES };
+  window.__sysc = { sim, viz, GATES, setProgress };
   setStatus('Готово. Клик — добавить блок, провод — от выхода к входу');
   log(`Канва: JointJS ${jointVersion}, панели: Dockview ${dockviewVersion}`, 'info');
   log('Схема собирается одним ядром SystemC. Space — пуск/стоп, S — шаг, R — сброс', 'info');

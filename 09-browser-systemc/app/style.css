@@ -213,6 +213,48 @@ body.mode-mobile #mobile-stage > .panel-body {
 .bottom-bar .status-text { flex: 1; color: #888; }
 .bottom-bar .val-display { font-family: monospace; color: #4fc3f7; }
 
+/* Загрузка LLVM: полоска Shoelace, подпись с байтами рядом. */
+.download-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 16px 8px;
+  background: #1a1a2e;
+  border-bottom: 1px solid #333;
+  flex-shrink: 0;
+}
+.download-progress[hidden] { display: none; }
+.download-progress__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+.download-progress__title {
+  color: #e0e0e0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.download-progress__bytes {
+  flex-shrink: 0;
+  font-family: ui-monospace, monospace;
+  color: #4fc3f7;
+}
+.download-progress sl-progress-bar::part(base) {
+  height: 8px;
+  background: #2a2a44;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.download-progress sl-progress-bar::part(indicator) {
+  background: linear-gradient(90deg, #4fc3f7, #1565c0);
+  border-radius: 999px;
+}
+
 /* Log */
 .log-shell { background: #0a0a1a; }
 .log-panel {
@@ -300,6 +342,7 @@ body.mode-mobile #mobile-tabs { display: flex; }
   .header { padding: 6px 10px; }
   .header h1 { font-size: 0.95rem; }
   .bottom-bar { padding: 6px 8px; gap: 4px; flex-wrap: wrap; }
+  .download-progress { padding: 6px 8px 8px; }
   .bottom-bar button { padding: 6px 8px; }
   .bottom-bar .status-text { min-width: 40%; }
   .wire-hint { font-size: 0.68rem; }
