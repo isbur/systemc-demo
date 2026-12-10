@@ -2,6 +2,8 @@
  * In-browser clang, WASI sysroot and SystemC headers.
  * Shared by the single-file editor and the canvas circuit builder.
  */
+import { downloadTotal } from './download-progress.js';
+
 function asset(path) {
   return new URL(path, import.meta.url).href;
 }
@@ -84,27 +86,36 @@ export async function prefetchLLVM(setProgress) {
     if (setProgress) setProgress(100, 100, '✅ LLVM (из кэша)');
     return;
   }
-  let total = 0;
-  const sizes = {};
-  for (const chunk of uncached) {
-    try {
-      const response = await fetch(LLVM_BASE + chunk, { method: 'HEAD' });
-      sizes[chunk] = parseInt(response.headers.get('content-length') || '0', 10) || 25_000_000;
-    } catch {
-      sizes[chunk] = 25_000_000;
-    }
-    total += sizes[chunk];
-  }
+  // Тот же последовательный fetch → Cache API → чтение тела.
+  // В полоску уходят байты потока. Content-Length берём только если
+  // ответ не сжат: у brotli/gzip jsDelivr длина — это размер на проводе,
+  // а reader отдаёт распакованные байты (у llvm.core.wasm это ~71 МБ
+  // против ~17 МБ). Иначе полоска честно неопределённая.
   let loaded = 0;
-  for (const chunk of uncached) {
+  for (let i = 0; i < uncached.length; i++) {
+    const chunk = uncached[i];
     const response = await fetch(LLVM_BASE + chunk);
     cache.put(LLVM_BASE + chunk, response.clone());
     const reader = response.body.getReader();
+    const total = downloadTotal(response.headers);
+    let chunkLoaded = 0;
+    let known = total != null;
+    const label = uncached.length > 1
+      ? `LLVM · ${i + 1}/${uncached.length} · ${chunk}`
+      : `LLVM · ${chunk}`;
+    const report = () => {
+      if (!setProgress) return;
+      if (known) setProgress(chunkLoaded, total, label, { bytes: true });
+      else setProgress(loaded, 0, label, { bytes: true, indeterminate: true });
+    };
+    report();
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      chunkLoaded += value.length;
       loaded += value.length;
-      if (setProgress) setProgress(Math.round(loaded / total * 100), 100, `⬇ LLVM ${Math.round(loaded / total * 100)}%`);
+      if (known && chunkLoaded > total) known = false;
+      report();
     }
   }
   if (setProgress) setProgress(100, 100, '✅ LLVM загружен');

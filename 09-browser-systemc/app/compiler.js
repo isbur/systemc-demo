@@ -9,6 +9,7 @@ import { makeWasiPreview1 } from './wasi.js';
 import { editorClangArgs } from './pthread-link.js';
 import { createSimSession } from './sim-host.js';
 import { moduleShape } from './netlist.js';
+import { prefetchLLVM } from './toolchain.js';
 
 function asset(path) {
   return new URL(path, import.meta.url).href;
@@ -383,63 +384,6 @@ async function instantiateWasm(wasmBuf, log) {
   return ex;
 }
 
-// ═══ Предзагрузка WASM-чанков LLVM в Cache API ═══════════════════
-
-const CACHE_NAME = 'llvm-chunks-v1';
-const LLVM_CHUNKS = [
-  'llvm.core.wasm', 'llvm.core2.wasm',
-  'llvm.core3.wasm', 'llvm.core4.wasm',
-];
-const LLVM_BASE = 'https://cdn.jsdelivr.net/npm/@yowasp/clang/gen/';
-
-/** Предзагрузить WASM-чанки последовательно (чтоб прогресс был точным),
- *  затем сохранить в Cache API. При повторных вызовах берёт из кэша. */
-async function prefetchLLVM(setProgress) {
-  const cache = await caches.open(CACHE_NAME);
-  const uncached = [];
-
-  for (const chunk of LLVM_CHUNKS) {
-    const url = LLVM_BASE + chunk;
-    const cached = await cache.match(url);
-    if (!cached) uncached.push(chunk);
-  }
-
-  if (uncached.length === 0) {
-    if (setProgress) setProgress(100, 100, '✅ LLVM (из кэша)');
-    return;
-  }
-
-  // Узнаём общий размер
-  let total = 0;
-  const sizes = {};
-  for (const c of uncached) {
-    try {
-      const r = await fetch(LLVM_BASE + c, { method: 'HEAD' });
-      sizes[c] = parseInt(r.headers.get('content-length') || '0', 10) || 25_000_000;
-    } catch { sizes[c] = 25_000_000; }
-    total += sizes[c];
-  }
-
-  // Скачиваем последовательно — прогресс настоящий
-  let loaded = 0;
-  for (const c of uncached) {
-    const r = await fetch(LLVM_BASE + c);
-    // Сразу кэшируем Response (его можно использовать только один раз)
-    const clone = r.clone();
-    cache.put(LLVM_BASE + c, clone);
-    // Читаем для прогресса
-    const rd = r.body.getReader();
-    while (true) {
-      const { done, value } = await rd.read();
-      if (done) break;
-      loaded += value.length;
-      const pct = Math.round(loaded / total * 100);
-      if (setProgress) setProgress(pct, 100, `⬇ LLVM ${pct}%`);
-    }
-  }
-  if (setProgress) setProgress(100, 100, '✅ LLVM загружен');
-}
-
 /**
  * Компиляция кода пользователя с линковкой к предсобранному systemc-unity.o.
  * Загружаем @yowasp/clang, unity.o, VFS-заголовки, компилируем main.cc, линкуем.
@@ -475,7 +419,7 @@ async function compileSystemC(code, deps) {
   const { log, setStatus, setProgress = () => {} } = deps;
 
   setStatus('⏳ Загрузка компилятора...');
-  log('⏳ Предзагрузка LLVM (105 MB)...', 'info');
+  log('⏳ Предзагрузка LLVM...', 'info');
   await prefetchLLVM(setProgress);
   log('✅ LLVM загружен', 'info');
   setStatus('⏳ Загрузка артефактов...');
@@ -551,8 +495,8 @@ async function compilePlainCpp(code, deps) {
   const { log, setStatus, setProgress } = deps;
   const safeProgress = setProgress || (() => {});
 
-  safeProgress(0, 100, '⏳ Загрузка LLVM...');
-  log('⏳ Предзагрузка LLVM (105 MB)...', 'info');
+  safeProgress(0, 0, 'LLVM', { bytes: true, indeterminate: true });
+  log('⏳ Предзагрузка LLVM...', 'info');
   setStatus('⏳ LLVM...');
   await prefetchLLVM(setProgress);
 
@@ -693,6 +637,7 @@ export async function compileCpp(code, deps) {
   } catch (err) {
     log('❌ ' + (err.message || err), 'err');
     setStatus('❌ Ошибка');
+    setProgress(0, 0, '', { hide: true });
     }
 }
 

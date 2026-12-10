@@ -42,6 +42,9 @@ jobs:
           test -s "$dest/app/vendor/dockview/dockview.min.js"
           test -s "$dest/app/vendor/dockview/dockview.css"
           test -s "$dest/app/vendor/dockview/LICENSE"
+          # Полоска загрузки LLVM тоже локальная: COEP не пускает CDN.
+          test -s "$dest/app/vendor/shoelace/progress-bar.js"
+          test -s "$dest/app/vendor/shoelace/LICENSE"
           # thread.js лежит в app/: coi-serviceworker.js ставит COEP только на этот каталог.
           test -s "$dest/app/thread.js"
           cp -a \

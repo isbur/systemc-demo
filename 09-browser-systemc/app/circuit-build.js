@@ -211,7 +211,7 @@ async function loadSources() {
 let envPromise;
 export function loadBrowserEnv(setProgress) {
   envPromise ??= (async () => {
-    if (setProgress) setProgress(0, 100, 'LLVM…');
+    if (setProgress) setProgress(0, 0, 'LLVM', { bytes: true, indeterminate: true });
     await prefetchLLVM(setProgress);
     const [clangMod, headers, toolchain, core, ids, sources] = await Promise.all([
       loadClang(),
