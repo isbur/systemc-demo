@@ -48,6 +48,7 @@ const { port } = server.address();
 const page = `http://127.0.0.1:${port}/09-browser-systemc/app/index.html`;
 const chrome = spawn('google-chrome', [
   '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
+  '--window-size=1400,900',
   '--remote-debugging-port=9222', page,
 ], { stdio: 'ignore' });
 
@@ -120,6 +121,79 @@ while (Date.now() - started < 30000) {
 if (!booted) throw new Error('app did not boot');
 console.log('booted in', Date.now() - started, 'ms');
 
+const gesture = await evaluate(`(() => {
+  const { sim, viz } = window.__sysc;
+  const statusOf = () => document.getElementById('status-text').textContent;
+  sim.running = true;
+  sim._emit('step', { cycle: 2, time: 10 });
+  const whileRunning = statusOf();
+  sim._emit('error', new Error('шум'));
+  const afterNoise = statusOf();
+  sim.running = false;
+  sim._emit('error', new Error('сбой'));
+  const afterStop = statusOf();
+  sim.running = true;
+  sim._emit('step', { cycle: 3, time: 15 });
+  const recovered = statusOf();
+  sim.running = false;
+
+  const placed = [];
+  for (let i = 0; i < 3; i++) {
+    const el = viz.addElement('AND');
+    const view = viz.elementViews.get(el.uid);
+    placed.push({ x: view.x, y: view.y, width: view.width, height: view.height });
+  }
+  const overlap = (a, b) => a.x < b.x + b.width + 28 && a.x + a.width + 28 > b.x
+    && a.y < b.y + b.height + 28 && a.y + a.height + 28 > b.y;
+  for (const view of [...viz.elementViews.values()]) view.cell.remove();
+
+  const source = viz.addElement('AND', 80, 120);
+  const target = viz.addElement('OR', 380, 120);
+  const sourceView = viz.elementViews.get(source.uid);
+  const targetView = viz.elementViews.get(target.uid);
+  const magnet = (view, group, port) => {
+    const root = viz.paper.findViewByModel(view.cell).el;
+    return [...root.querySelectorAll('[port-group="' + group + '"]')].find((item) => item.getAttribute('port') === port && item.getAttribute('magnet') !== 'false');
+  };
+  const out = magnet(sourceView, 'out', 'y').getBoundingClientRect();
+  const input = magnet(targetView, 'in', 'a').getBoundingClientRect();
+  const body = viz.paper.findViewByModel(sourceView.cell).el.querySelector('[joint-selector="body"]').getBoundingClientRect();
+  return {
+    whileRunning, afterNoise, afterStop, recovered, placed,
+    overlap: overlap(placed[0], placed[1]) || overlap(placed[1], placed[2]) || overlap(placed[0], placed[2]),
+    secondToTheRight: placed[1].x > placed[0].x + placed[0].width / 2,
+    from: { x: body.right - 6, y: out.y + out.height / 2 },
+    to: { x: input.x + input.width / 2, y: input.y + input.height / 2 },
+  };
+})()`);
+
+async function mouse(type, x, y) {
+  await cdp('Input.dispatchMouseEvent', {
+    type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+  });
+}
+await mouse('mouseMoved', gesture.from.x, gesture.from.y);
+await mouse('mousePressed', gesture.from.x, gesture.from.y);
+for (let i = 1; i <= 6; i++) {
+  await mouse(
+    'mouseMoved',
+    gesture.from.x + (gesture.to.x - gesture.from.x) * (i / 6),
+    gesture.from.y + (gesture.to.y - gesture.from.y) * (i / 6),
+  );
+}
+await mouse('mouseReleased', gesture.to.x, gesture.to.y);
+await sleep(150);
+const dragged = await evaluate('window.__sysc.viz.engine.connections.length');
+if (gesture.whileRunning !== '▶ Симуляция запущена' || gesture.recovered !== '▶ Симуляция запущена'
+  || gesture.afterNoise !== '▶ Симуляция запущена' || gesture.afterStop !== 'Ошибка симуляции'
+  || gesture.overlap || !gesture.secondToTheRight || dragged !== 1) {
+  console.log('gesture failed', JSON.stringify({ dragged, gesture }));
+  chrome.kill();
+  server.close();
+  process.exit(1);
+}
+await evaluate(`(() => { for (const view of [...window.__sysc.viz.elementViews.values()]) view.cell.remove(); })()`);
+
 const result = await evaluate(`(async () => {
   const { sim, viz } = window.__sysc;
   const vcc = viz.addElement('VCC', 40, 40);
@@ -139,9 +213,12 @@ const result = await evaluate(`(async () => {
     text: document.getElementById('signals-list')?.textContent || '',
   };
 })()`, 240000);
-console.log('browser result', JSON.stringify(result), 'after', Date.now() - started, 'ms');
+console.log('browser result', JSON.stringify({ ...result, dragged, gesture }), 'after', Date.now() - started, 'ms');
 ws.close();
 chrome.kill();
 server.close();
 if (!result || result.y !== 1 || result.a !== 1 || result.wires !== 2) process.exit(1);
+if (gesture.whileRunning !== '▶ Симуляция запущена' || gesture.recovered !== '▶ Симуляция запущена') process.exit(1);
+if (gesture.afterNoise !== '▶ Симуляция запущена' || gesture.afterStop !== 'Ошибка симуляции') process.exit(1);
+if (gesture.overlap || !gesture.secondToTheRight || dragged !== 1) process.exit(1);
 console.log('browser test passed');

@@ -14,6 +14,9 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: Placement
+        working-directory: 09-browser-systemc
+        run: node test-placement.mjs
       - name: Generator
         working-directory: 09-browser-systemc
         run: node test-netlist.mjs
