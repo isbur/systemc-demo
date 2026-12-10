@@ -70,20 +70,69 @@ function compileVfs(env, filename, source, includes) {
   return vfs;
 }
 
-async function hashUnit(unit, env) {
+export function runtimeUnitFromSource(source) {
+  if (!source) throw new Error('нет circuit-rt.cpp');
+  return { id: 'runtime', filename: 'circuit_rt.cc', role: 'runtime', includes: [], source };
+}
+
+function runtimeUnit(env) {
+  return runtimeUnitFromSource(env.sources['circuit-rt.cpp']);
+}
+
+// ./prebuilt holds these objects. A matching key skips clang -c; the link still reads the .o files.
+const PREBUILT_MANIFEST = new URL('./prebuilt/manifest.json', import.meta.url);
+let prebuiltPromise;
+
+async function readBytes(url) {
+  if (url.protocol === 'file:') {
+    const { readFile } = await import('node:fs/promises');
+    const { fileURLToPath } = await import('node:url');
+    return new Uint8Array(await readFile(fileURLToPath(url)));
+  }
+  const response = await fetch(url);
+  if (!response.ok) return null;
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function loadPrebuiltIndex() {
+  prebuiltPromise ??= readBytes(PREBUILT_MANIFEST).then((bytes) => {
+    if (!bytes) return null;
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }).catch(() => null);
+  return prebuiltPromise;
+}
+
+async function shippedObject(unit, key) {
+  const index = await loadPrebuiltIndex();
+  const entry = index?.units?.[unit.id];
+  if (!entry || entry.key !== key) return null;
+  try {
+    return await readBytes(new URL(entry.file, PREBUILT_MANIFEST));
+  } catch {
+    return null;
+  }
+}
+
+export async function objectKey(unit, sources) {
   let material = COMPILE_SALT + '\n' + unit.filename + '\n' + unit.source;
   for (const name of unit.includes || []) {
-    const text = env.sources[name];
+    const text = sources[name];
     if (text == null) throw new Error('нет исходника ' + name);
     material += '\n// ' + name + '\n' + text;
   }
   return sha256Hex(material);
 }
 
-function runtimeUnit(env) {
-  const source = env.sources['circuit-rt.cpp'];
-  if (!source) throw new Error('нет circuit-rt.cpp');
-  return { id: 'runtime', filename: 'circuit_rt.cc', role: 'runtime', includes: [], source };
+export async function compileObject(env, unit) {
+  const outName = unit.filename.replace(/\.cc$/, '.o');
+  const { result, clangLog } = await runOne(
+    env.runClang,
+    objectClangArgs(unit.filename, outName),
+    compileVfs(env, unit.filename, unit.source, unit.includes || []),
+  );
+  const bytes = pickOutput(result, outName);
+  if (!bytes) throw clangErrors(clangLog, 'нет ' + outName);
+  return { outName, bytes };
 }
 
 export async function compileCircuit(gen, env, cache) {
@@ -92,22 +141,18 @@ export async function compileCircuit(gen, env, cache) {
   const stats = { units: [], link: { result: 'miss', ms: 0 }, totalMs: 0, cold: false };
   const objects = [];
   for (const unit of planned) {
-    const key = await hashUnit(unit, env);
+    const key = await objectKey(unit, env.sources);
     const outName = unit.filename.replace(/\.cc$/, '.o');
-    const cached = await cache.get('obj:' + key);
-    if (cached) {
+    let bytes = await cache.get('obj:' + key);
+    if (!bytes) bytes = await shippedObject(unit, key);
+    if (bytes) {
+      await cache.set('obj:' + key, bytes);
       stats.units.push({ id: unit.id, result: 'hit', ms: 0, key });
-      objects.push({ id: unit.id, name: outName, bytes: cached, key });
+      objects.push({ id: unit.id, name: outName, bytes, key });
       continue;
     }
     const t0 = now();
-    const { result, clangLog } = await runOne(
-      env.runClang,
-      objectClangArgs(unit.filename, outName),
-      compileVfs(env, unit.filename, unit.source, unit.includes || []),
-    );
-    const bytes = pickOutput(result, outName);
-    if (!bytes) throw clangErrors(clangLog, 'нет ' + outName);
+    ({ bytes } = await compileObject(env, unit));
     await cache.set('obj:' + key, bytes);
     stats.units.push({ id: unit.id, result: 'miss', ms: now() - t0, key });
     objects.push({ id: unit.id, name: outName, bytes, key });
